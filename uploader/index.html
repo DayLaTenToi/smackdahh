@@ -111,6 +111,11 @@ $('loginBtn').onclick = async () => {
 
 async function start() {
   const q = new URLSearchParams(location.search);
+  if (q.get('error')) {
+    history.replaceState(null, '', location.pathname);
+    alert('TikTok sign-in was not completed: ' + (q.get('error_description') || q.get('error')));
+    return;
+  }
   if (q.get('code')) {
     history.replaceState(null, '', location.pathname);
     try { await api('/token', {method: 'POST', body: JSON.stringify({code: q.get('code'), state: q.get('state')})}); }
