@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smack D. Ahh Uploader</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;700&family=Space+Mono:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=5">
+<style>
+.up{padding:48px 0 72px}.up .wrap{max-width:760px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px;margin:0 0 20px}
+.who{display:flex;align-items:center;gap:14px}.who img{width:52px;height:52px;border-radius:50%;background:#333}
+.who b{display:block;font-size:19px}.who span{color:var(--muted);font-size:15px}
+label{display:block;font-weight:700;margin:18px 0 6px}
+input[type=text],textarea,select{width:100%;background:#17161a;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:12px;font:inherit}
+textarea{min-height:90px;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:8px 26px}.row label,.chk{font-weight:400;display:flex;align-items:center;gap:8px;margin:8px 0}
+.chk input:disabled+span{opacity:.45}
+video{width:100%;max-height:440px;background:#000;border-radius:10px;margin-top:12px}
+.note{color:var(--muted);font-size:15px;margin:8px 0 0}
+.err{color:#ff7a7a}
+button.btn{border:0;font:inherit;font-weight:700;cursor:pointer}
+button.btn:disabled{opacity:.4;cursor:not-allowed;transform:none}
+.sub{margin-left:28px}
+#status{font:700 15px "Space Mono",monospace;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <a class="logo" href="../index.html">SMACK <span>D.</span> AHH</a>
+  <nav aria-label="Main"><a href="../index.html">Home</a><a href="../terms.html">Terms</a><a href="../privacy.html">Privacy</a></nav>
+</div></header>
+<main id="main" class="up"><div class="wrap">
+  <h2>Post to TikTok</h2>
+
+  <section class="card" id="login">
+    <p>Sign in with TikTok to choose the account that receives the post.</p>
+    <button class="btn" id="loginBtn">Continue with TikTok</button>
+    <p class="note">The uploader helper must be running on this computer.</p>
+  </section>
+
+  <form id="form" hidden>
+    <section class="card who">
+      <img id="avatar" alt="">
+      <div><b id="nick"></b><span id="uname"></span><br><span>Posting to this TikTok account</span></div>
+    </section>
+
+    <section class="card">
+      <label for="file">Video</label>
+      <input type="file" id="file" accept="video/mp4,video/quicktime,video/webm" required>
+      <video id="preview" controls hidden></video>
+      <p class="note err" id="durErr" hidden></p>
+
+      <label for="title">Title</label>
+      <textarea id="title" maxlength="2200" placeholder="Caption and #hashtags"></textarea>
+
+      <label for="privacy">Who can view this video</label>
+      <select id="privacy" required><option value="" selected disabled>Select privacy</option></select>
+
+      <label>Allow users to</label>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="cComment"><span>Comment</span></label>
+        <label class="chk"><input type="checkbox" id="cDuet"><span>Duet</span></label>
+        <label class="chk"><input type="checkbox" id="cStitch"><span>Stitch</span></label>
+      </div>
+
+      <label class="chk"><input type="checkbox" id="aigc"><span>AI-generated content</span></label>
+    </section>
+
+    <section class="card">
+      <label class="chk"><input type="checkbox" id="disclose"><span><b>Disclose video content</b><br><span class="note">Turn on if this video promotes yourself, a brand, product or service.</span></span></label>
+      <div id="discloseOpts" class="sub" hidden>
+        <label class="chk"><input type="checkbox" id="yourBrand"><span>Your brand<br><span class="note">You are promoting yourself or your own business.</span></span></label>
+        <label class="chk"><input type="checkbox" id="branded"><span>Branded content<br><span class="note">You are promoting another brand or a third party.</span></span></label>
+        <p class="note" id="labelNote"></p>
+      </div>
+    </section>
+
+    <p id="consent"></p>
+    <span id="postWrap"><button class="btn" id="postBtn" type="submit" disabled>Post</button></span>
+    <p class="note">After you post, it may take a few minutes for the video to process and appear on your profile.</p>
+    <p id="status" aria-live="polite"></p>
+  </form>
+</div></main>
+<footer><div class="wrap">
+  <span>© 2026 Smack D. Ahh</span>
+  <span><a href="../terms.html">Terms of Service</a> · <a href="../privacy.html">Privacy Policy</a></span>
+</div></footer>
+<script>
+const HELPER = 'http://127.0.0.1:8787';
+const $ = id => document.getElementById(id);
+const MUC = '<a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener">Music Usage Confirmation</a>';
+const BCP = '<a href="https://www.tiktok.com/legal/page/global/bc-policy/en" target="_blank" rel="noopener">Branded Content Policy</a>';
+const PRIV = {PUBLIC_TO_EVERYONE:'Everyone', MUTUAL_FOLLOW_FRIENDS:'Friends', FOLLOWER_OF_CREATOR:'Followers', SELF_ONLY:'Only me'};
+let info = null, durOk = false;
+
+async function api(path, opts = {}) {
+  const r = await fetch(HELPER + path, opts);
+  const j = await r.json().catch(() => ({error: 'Bad helper response'}));
+  if (!r.ok || j.error) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+$('loginBtn').onclick = async () => {
+  try { location.href = (await api('/auth_url')).url; }
+  catch (e) { alert('Uploader helper not reachable: ' + e.message); }
+};
+
+async function start() {
+  const q = new URLSearchParams(location.search);
+  if (q.get('code')) {
+    history.replaceState(null, '', location.pathname);
+    try { await api('/token', {method: 'POST', body: JSON.stringify({code: q.get('code'), state: q.get('state')})}); }
+    catch (e) { alert('Sign-in failed: ' + e.message); return; }
+  }
+  try { info = await api('/creator_info'); }
+  catch (e) {
+    if (e.message !== 'not signed in' && !e.message.startsWith('Failed to fetch'))
+      alert('This account cannot post right now. Please try again later. (' + e.message + ')');
+    return;
+  }
+  $('login').hidden = true; $('form').hidden = false;
+  $('avatar').src = info.creator_avatar_url; $('nick').textContent = info.creator_nickname;
+  $('uname').textContent = '@' + info.creator_username;
+  for (const v of info.privacy_level_options) $('privacy').add(new Option(PRIV[v] || v, v));
+  [['cComment','comment_disabled'],['cDuet','duet_disabled'],['cStitch','stitch_disabled']]
+    .forEach(([id, k]) => { if (info[k]) $(id).disabled = true; });
+  update();
+}
+
+$('file').onchange = () => {
+  const f = $('file').files[0]; if (!f) return;
+  const v = $('preview'); v.src = URL.createObjectURL(f); v.hidden = false;
+  v.onloadedmetadata = () => {
+    durOk = v.duration <= info.max_video_post_duration_sec;
+    $('durErr').hidden = durOk;
+    $('durErr').textContent = `This video is too long. The maximum for this account is ${info.max_video_post_duration_sec} seconds.`;
+    update();
+  };
+};
+
+function update() {
+  const on = $('disclose').checked, yb = $('yourBrand').checked, bc = $('branded').checked;
+  $('discloseOpts').hidden = !on;
+  if (!on) { $('yourBrand').checked = $('branded').checked = false; }
+  const self = [...$('privacy').options].find(o => o.value === 'SELF_ONLY');
+  if (self) { self.disabled = on && bc; self.title = self.disabled ? 'Branded content visibility cannot be set to private.' : ''; }
+  if (on && bc && $('privacy').value === 'SELF_ONLY') $('privacy').value = '';
+  $('labelNote').textContent = !on ? '' : bc ? "Your photo/video will be labeled as 'Paid partnership'"
+    : yb ? "Your photo/video will be labeled as 'Promotional content'" : '';
+  $('consent').innerHTML = on && bc ? `By posting, you agree to TikTok's ${BCP} and ${MUC}.` : `By posting, you agree to TikTok's ${MUC}.`;
+  const discloseOk = !on || yb || bc;
+  $('postWrap').title = discloseOk ? '' : 'You need to indicate if your content promotes yourself, a third party, or both.';
+  $('postBtn').disabled = !($('file').files[0] && durOk && $('privacy').value && discloseOk);
+}
+['privacy','disclose','yourBrand','branded'].forEach(id => $(id).addEventListener('change', update));
+
+$('form').onsubmit = async ev => {
+  ev.preventDefault();
+  const f = $('file').files[0];
+  const meta = {
+    title: $('title').value, privacy_level: $('privacy').value,
+    disable_comment: !$('cComment').checked, disable_duet: !$('cDuet').checked, disable_stitch: !$('cStitch').checked,
+    brand_organic_toggle: $('yourBrand').checked, brand_content_toggle: $('branded').checked,
+    is_aigc: $('aigc').checked, content_type: f.type || 'video/mp4'
+  };
+  $('postBtn').disabled = true; $('status').textContent = 'Uploading…';
+  try {
+    const {publish_id} = await api('/publish', {method: 'POST', headers: {'X-Meta': JSON.stringify(meta)}, body: f});
+    for (;;) {
+      const s = await api('/status', {method: 'POST', body: JSON.stringify({publish_id})});
+      $('status').textContent = 'Status: ' + s.status + (s.fail_reason ? ' (' + s.fail_reason + ')' : '');
+      if (['PUBLISH_COMPLETE', 'FAILED', 'SEND_TO_USER_INBOX'].includes(s.status)) break;
+      await new Promise(r => setTimeout(r, 4000));
+    }
+  } catch (e) { $('status').textContent = 'Error: ' + e.message; $('postBtn').disabled = false; }
+};
+start();
+</script>
+</body>
+</html>
